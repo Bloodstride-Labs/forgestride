@@ -1,0 +1,74 @@
+namespace forgestride
+
+priv fn encode(mut out: std.bytes.Bytes, s: [u8]) {
+    let hex: [u8] = "0123456789ABCDEF"
+    for i in 0..s.len {
+        let b = s[i]
+        if (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) ||
+           b == 45 || b == 46 || b == 95 || b == 126 {
+            out.push_byte(b)
+        } else {
+            out.push_byte(37)
+            out.push_byte(hex[(b / 16).to_u64()])
+            out.push_byte(hex[(b % 16).to_u64()])
+        }
+    }
+}
+
+// Arguments are raw UTF-8 components separated by LF. The first N are
+// path segments. Remaining components alternate query keys and values.
+@export("fs_route")
+pub fn route(src: [u8], segments: u32, mut dst: [u8]) -> i32 {
+    if src.len == 0 || src.len > 32768 || segments == 0 || !std.bytes.is_valid_utf8(src) { return -1 }
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    let start: u64 = 0
+    let n = segments.to_u64()
+    while start <= src.len {
+        let end = std.bytes.find_byte(src,start,src.len,10)
+        let token = src[start..end]
+        for k in 0..token.len {
+            if token[k] < 32 || token[k] == 127 { return -1 }
+        }
+        if i < n {
+            if token.len == 0 || (token.len == 1 && token[0] == 46) ||
+               (token.len == 2 && token[0] == 46 && token[1] == 46) { return -1 }
+            out.push_byte(47)
+        } else if (i-n)%2 == 0 {
+            if token.len == 0 { return -1 }
+            out.push_byte(if i == n { 63 } else { 38 })
+        } else { out.push_byte(61) }
+        encode(mut out,token)
+        i += 1
+        start = end + 1
+    }
+    if i < n || (i-n)%2 != 0 { return -1 }
+    let data = out.view_of()
+    if data.len > dst.len { return -2 }
+    for j in 0..data.len { dst[j] = data[j] }
+    data.len.to_i32()
+}
+
+// GitHub returns an angle-bracket URI followed by a quoted relation.
+// Treat unknown shapes as errors instead of guessing a next page.
+@export("fs_next")
+pub fn next_page(link: [u8], mut dst: [u8]) -> i32 {
+    if link.len > 65536 || !std.bytes.is_valid_utf8(link) { return -1 }
+    let at: u64 = 0
+    while at < link.len {
+        let open = std.bytes.find_byte(link,at,link.len,60)
+        if open == link.len { return -1 }
+        let end = std.bytes.find_byte(link,open+1,link.len,62)
+        if end >= link.len || end == open+1 { return -1 }
+        let stop = std.bytes.find_byte(link,end+1,link.len,44)
+        let key: [u8] = "rel=\"next\""
+        if std.bytes.find(link,end+1,stop,key) < stop {
+            let size = end-open-1
+            if size > dst.len { return -2 }
+            for i in 0..size { dst[i] = link[open+1+i] }
+            return size.to_i32()
+        }
+        at = stop + 1
+    }
+    0
+}

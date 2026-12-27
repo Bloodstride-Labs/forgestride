@@ -1,0 +1,184 @@
+"""Forgestride: an independent GitHub REST client for Python."""
+import json
+import threading
+from dataclasses import dataclass
+from importlib.resources import files
+from typing import Any, Iterator
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from wasmtime import Instance, Module, Store
+
+_BASE = "https://api.github.com"
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _transport(url, method, headers, data, timeout):
+    req = Request(url, data=data, method=method, headers=headers)
+    try:
+        response = build_opener(_NoRedirect).open(req, timeout=timeout)
+    except HTTPError as exc:
+        response = exc
+    with response:
+        return response.code, dict(response.headers.items()), response.read()
+
+
+@dataclass(frozen=True)
+class Result:
+    status: int
+    data: Any
+    etag: str | None
+    remaining: str | None
+    reset: str | None
+    retry_after: str | None
+    request_id: str | None
+    next: str | None
+
+
+class GitHubError(Exception):
+    def __init__(self, response: Result):
+        self.response = response
+        self.status = response.status
+        message = response.data.get("message") if isinstance(response.data, dict) else None
+        super().__init__(f"GitHub HTTP {response.status}: {message or 'Request failed'}")
+
+
+def _component(value):
+    if type(value) not in (int, str):
+        raise TypeError("Expected text or integer")
+    text = str(value)
+    if any(ord(c) < 32 or ord(c) == 127 for c in text):
+        raise ValueError("Unexpected control character")
+    return text
+
+
+class Client:
+    def __init__(self, token: str | None = None, *, timeout: float = 20,
+                 version: str = "2026-03-10", transport=None):
+        if timeout <= 0:
+            raise ValueError("Timeout must be positive")
+        self.timeout = timeout
+        self._transport = transport or _transport
+        self._headers = {"User-Agent": "Forgestride/0.1", "Accept": "application/vnd.github+json",
+                         "X-GitHub-Api-Version": version}
+        if token:
+            self._headers["Authorization"] = "Bearer " + token
+        self._lock = threading.Lock()
+        self._store = Store()
+        binary = files(__package__).joinpath("forgestride.wasm").read_bytes()
+        module = Module(self._store.engine, binary)
+        self._api = Instance(self._store, module, []).exports(self._store)
+        if "__wasm_call_ctors" in self._api:
+            self._api["__wasm_call_ctors"](self._store)
+
+    def _call(self, name, text, *args):
+        raw = text.encode("utf8")
+        if len(raw) > 65536:
+            raise ValueError("Input too long")
+        size = 4 * len(raw) + 16
+        with self._lock:
+            api, store = self._api, self._store
+            ptr = api["blood_alloc"](store, size, 16)
+            if not ptr:
+                raise MemoryError("Cannot allocate request buffer")
+            try:
+                mem = api["memory"]
+                mem.write(store, raw, ptr)
+                dst = ptr + len(raw) + 1
+                length = api[name](store, ptr, len(raw), *args, dst, size-len(raw)-1)
+                if length < 0:
+                    raise ValueError("Invalid route or Link header")
+                return bytes(mem.read(store, dst, dst+length)).decode("utf8")
+            finally:
+                api["blood_free"](store, ptr, size)
+
+    def _url(self, path, query):
+        if not isinstance(path, (list, tuple)) or not path:
+            raise ValueError("Expected path segments")
+        parts = [_component(x) for x in path]
+        for key, value in (query or {}).items():
+            if value is None:
+                continue
+            if key == "per_page" and (type(value) is not int or not 1 <= value <= 100):
+                raise ValueError("per_page must be 1–100")
+            parts.extend((_component(key), _component(value)))
+        return _BASE + self._call("fs_route", "\n".join(parts), len(path))
+
+    def _send(self, method, url, body=None, etag=None):
+        parts = urlsplit(url)
+        if parts.scheme != "https" or parts.netloc != "api.github.com" or parts.fragment:
+            raise ValueError("Expected a GitHub API URL")
+        if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
+            raise ValueError("Unsupported HTTP method")
+        headers = self._headers.copy()
+        if etag:
+            headers["If-None-Match"] = etag
+        payload = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            payload = json.dumps(body, allow_nan=False).encode()
+        status, meta, raw = self._transport(url, method, headers, payload, self.timeout)
+        h = {k.lower(): v for k, v in meta.items()}
+        try:
+            data = json.loads(raw) if raw else None
+        except (ValueError, UnicodeError):
+            data = raw.decode("utf8", errors="replace")
+        ok = 200 <= status < 300 or status == 304
+        link = self._call("fs_next", h["link"]) if ok and h.get("link") else None
+        response = Result(status, data, h.get("etag"), h.get("x-ratelimit-remaining"),
+                          h.get("x-ratelimit-reset"), h.get("retry-after"),
+                          h.get("x-github-request-id"), link or None)
+        if not ok:
+            raise GitHubError(response)
+        return response
+
+    def request(self, method: str, path, *, query=None, body=None, etag=None) -> Result:
+        return self._send(method, self._url(path, query), body, etag)
+
+    def paginate(self, path, query=None, max_pages: int = 20) -> Iterator[dict]:
+        if type(max_pages) is not int or max_pages < 1:
+            raise ValueError("Expected positive max_pages")
+        url = self._url(path, query)
+        seen = set()
+        for _ in range(max_pages):
+            if not url:
+                return
+            if url in seen:
+                raise ValueError("Pagination loop")
+            seen.add(url)
+            response = self._send("GET", url)
+            if not isinstance(response.data, list):
+                raise TypeError("Expected an array endpoint")
+            yield from response.data
+            url = response.next
+
+    def repo(self, owner, repo):
+        return self.request("GET", ["repos", owner, repo])
+
+    def issue(self, owner, repo, number):
+        return self.request("GET", ["repos", owner, repo, "issues", number])
+
+    def issues(self, owner, repo, query=None, max_pages=20):
+        for item in self.paginate(["repos", owner, repo, "issues"], query, max_pages):
+            if "pull_request" not in item:
+                yield item
+
+    def pulls(self, owner, repo, query=None, max_pages=20):
+        return self.paginate(["repos", owner, repo, "pulls"], query, max_pages)
+
+    def releases(self, owner, repo, query=None, max_pages=20):
+        return self.paginate(["repos", owner, repo, "releases"], query, max_pages)
+
+    def commits(self, owner, repo, query=None, max_pages=20):
+        return self.paginate(["repos", owner, repo, "commits"], query, max_pages)
+
+    def create_issue(self, owner, repo, body):
+        return self.request("POST", ["repos", owner, repo, "issues"], body=body)
+
+    def comment(self, owner, repo, number, text):
+        return self.request("POST", ["repos", owner, repo, "issues", number, "comments"], body={"body": text})

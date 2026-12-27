@@ -1,0 +1,12 @@
+{
+  "name":"@bloodstride-labs/forgestride",
+  "version":"0.1.0",
+  "description":"An independent GitHub REST SDK with a shared Blood routing engine",
+  "type":"module",
+  "exports":{".":{"types":"./web/forgestride.d.mts","import":"./web/forgestride.mjs"}},
+  "files":["web/forgestride.mjs","web/forgestride.d.mts","web/forgestride.wasm","README.md","LICENSE"],
+  "engines":{"node":">=22"},
+  "scripts":{"test":"node tests/check.mjs"},
+  "license":"MIT",
+  "repository":{"type":"git","url":"git+https://github.com/Bloodstride-Labs/forgestride.git"}
+}

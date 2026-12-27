@@ -1,0 +1,14 @@
+namespace forgestride
+
+test "paths and query values" {
+    let buf = Vec.filled<u8>(128,0)
+    assert route("repos\nabc\np q\nref\na/b",3,mut buf) == 26
+    assert route("repos\n..",2,mut buf) == -1
+    assert route("users\nx",1,mut buf) == -1
+}
+test "GitHub Link fields" {
+    let buf = Vec.filled<u8>(64,0)
+    assert next_page("<url>; rel=\"prev\", <a,b>; rel=\"next\"",mut buf) == 3
+    assert buf[1] == 44
+    assert next_page("<url>; rel=\"last\"",mut buf) == 0
+}

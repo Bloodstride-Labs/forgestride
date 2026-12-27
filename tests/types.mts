@@ -1,0 +1,10 @@
+import {createClient, type Issue} from '@bloodstride-labs/forgestride'
+const github=await createClient()
+const info=await github.repo('Bloodstride-Labs','bloodframe')
+const name:string=info.data.full_name
+for await (const item of github.issues('Bloodstride-Labs','bloodframe',{per_page:3},1)) {
+  const issue:Issue=item
+  console.log(name,issue.title)
+}
+// @ts-expect-error only declared HTTP verbs are supported
+await github.request('UNKNOWN',['repos'])
