@@ -1,2 +1,80 @@
-# forgestride
-Use GitHub repositories, issues, pull requests, releases and commits from Node, TypeScript, Python or a browser.
+# Forgestride
+
+An independent client for the public GitHub REST API with Python, JavaScript and TypeScript bindings. A small Blood module handles UTF-8 path and query encoding and extracts the next URL from GitHub pagination headers. Python uses urllib and Wasmtime. Node and browsers use fetch and WebAssembly.
+
+[Interactive public issue browser](https://bloodstride-labs.vercel.app/forgestride) · [Contributing](CONTRIBUTING.md) · [Blood source](native/lib.blood)
+
+## Install from source
+
+This is an early alternative for common Octokit and PyGithub workflows. It has its own API. It does not implement GraphQL, GitHub Enterprise origins, OAuth login flows, automatic retries, file uploads, or the full endpoint surface of those clients.
+
+```sh
+git clone https://github.com/Bloodstride-Labs/forgestride.git
+cd forgestride
+python -m pip install .
+npm pack
+```
+
+Python 3.10+ needs Wasmtime, installed by pip. Use a virtual environment. The resulting npm tarball contains the ES module, TypeScript declarations and the same compiled Blood module. In another project, run `npm install /absolute/path/to/bloodstride-labs-forgestride-0.1.0.tgz`. Use Node 22+. No package registry publication is required.
+
+## JavaScript and TypeScript
+
+```js
+import { createClient } from '@bloodstride-labs/forgestride'
+const client = await createClient()
+const result = await client.repo('Bloodstride-Labs', 'bloodframe')
+console.log(result.data.full_name, result.remaining)
+for await (const issue of client.issues('Bloodstride-Labs', 'bloodframe',
+    {state:'open', labels:'good first issue', per_page:10}, 2)) {
+  console.log(issue.number, issue.title)
+}
+```
+
+In a browser, serve `web/` over HTTP and import `createClient` from `./forgestride.mjs`. The default module URL is relative to the adapter. A bundler can instead pass the module bytes as the `source` option. Only use public access in a browser demo.
+
+## Python
+
+```python
+from forgestride import Client
+client = Client()
+result = client.repo("Bloodstride-Labs", "bloodframe")
+print(result.data["full_name"], result.remaining)
+for issue in client.issues("Bloodstride-Labs", "bloodframe",
+                           {"state": "open", "labels": "good first issue", "per_page": 10},
+                           max_pages=2):
+    print(issue["number"], issue["title"])
+```
+
+## API
+
+| Operation | JavaScript / TypeScript | Python |
+| --- | --- | --- |
+| Repository | repo(owner, repo) | repo(owner, repo) |
+| Issue by number | issue(owner, repo, number) | issue(owner, repo, number) |
+| List items | issues, pulls, releases, commits | issues, pulls, releases, commits |
+| Open an issue | createIssue(owner, repo, body) | create_issue(owner, repo, body) |
+| Post a comment | comment(owner, repo, number, text) | comment(owner, repo, number, text) |
+| REST call | request(method, segments, options) | request(method, segments, query=…, body=…, etag=…) |
+| List an array endpoint | paginate(segments, query, maxPages) | paginate(segments, query, max_pages) |
+
+Pass raw path segments such as `['repos','owner','name','contributors']`. Query values are strings or integers. Unknown paths and invalid permissions are reported by GitHub. GET, POST, PUT, PATCH and DELETE are supported. A write sends a real request, so use a test repository and explicit authorization.
+
+Single calls return status, parsed data, ETag, remaining quota, reset time, retry delay and request ID. JavaScript uses camelCase and Python uses snake_case. Conditional reads can return 304 with no body. HTTP failures throw GitHubError with status and response metadata. Transport failures propagate separately. Set timeout in milliseconds in JavaScript or seconds in Python.
+
+List helpers yield individual entries across up to 20 pages by default. GitHub's issues endpoint also returns pull requests. The issues helper filters them after pagination, so a page can contribute zero results. Use pulls for PRs. Pass an explicit page cap for predictable request cost.
+
+The API version defaults to 2026-03-10. Use the version option to override it. Credentials are opt-in via the token constructor option. On a trusted backend read the value from the environment. Never embed it in frontend source or URLs. Only api.github.com is accepted. Redirects are intentionally disabled. Update moved repo names explicitly. Respect Retry-After and rate-limit reset headers before retrying. The client never automatically replays a write.
+
+[GitHub API versions](https://docs.github.com/en/rest/about-the-rest-api/api-versions) · [Pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
+
+## Test
+
+```sh
+node tests/check.mjs
+python -m unittest discover -s tests
+npx --yes --package typescript@5.9.3 tsc --strict --target es2022 --module nodenext --noEmit tests/types.mts
+```
+
+Tests inject local transports. They need no credentials and do not send write requests. Follow [the contributor guide](CONTRIBUTING.md) to rebuild both WebAssembly copies.
+
+MIT licensed. This project is independent of GitHub.
