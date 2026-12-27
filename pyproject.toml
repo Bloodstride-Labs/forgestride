@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forgestride"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["wasmtime>=40,<52"]
+description = "GitHub REST client with a Blood WebAssembly routing core"
+readme = "README.md"
+license = "MIT"
+
+[project.urls]
+Repository = "https://github.com/Bloodstride-Labs/forgestride"
+
+[tool.setuptools]
+packages = ["forgestride"]
+[tool.setuptools.package-data]
+forgestride = ["forgestride.wasm", "py.typed"]
