@@ -45,6 +45,36 @@ for issue in client.issues("Bloodstride-Labs", "bloodframe",
     print(issue["number"], issue["title"])
 ```
 
+## Review the open pull request queue
+
+Use `pulls` to exclude ordinary issues. These examples request only the first
+page of up to 5 open pull requests, even when GitHub provides a next link.
+
+```python
+from forgestride import Client
+
+client = Client()
+pulls = list(client.pulls("Bloodstride-Labs", "bloodframe",
+                          {"state": "open", "per_page": 5}, max_pages=1))
+if not pulls:
+    print("No open pull requests")
+for pr in pulls:
+    print(f"#{pr['number']} {pr['title']}")
+```
+
+```js
+import { createClient } from '@bloodstride-labs/forgestride'
+
+const client = await createClient()
+let found = false
+for await (const pr of client.pulls('Bloodstride-Labs', 'bloodframe',
+    {state: 'open', per_page: 5}, 1)) {
+  found = true
+  console.log('#' + pr.number, pr.title)
+}
+if (!found) console.log('No open pull requests')
+```
+
 ## API
 
 | Operation | JavaScript / TypeScript | Python |
