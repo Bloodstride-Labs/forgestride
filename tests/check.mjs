@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import { createClient, GitHubError } from '../web/forgestride.mjs'
+
+const seen=[]
+const replies=[]
+const client=await createClient({token:'test-only',fetch:async(url,options)=>{
+  seen.push({url,...options})
+  return replies.shift()
+}})
+const json=(data,headers={},status=200)=>new Response(JSON.stringify(data),{status,headers})
+replies.push(json([{number:1},{number:2,pull_request:{}}],{
+  Link:'<https://api.github.com/repos/o/r/issues?page=2>; rel="next", <https://api.github.com/repos/o/r/issues?page=4>; rel="last"'
+}),json([{number:3}]))
+const issues=[]
+for await(const value of client.issues('o','r',{labels:'help wanted/✓',per_page:2}))issues.push(value.number)
+assert.deepEqual(issues,[1,3])
+assert.equal(seen[0].url,'https://api.github.com/repos/o/r/issues?labels=help%20wanted%2F%E2%9C%93&per_page=2')
+assert.equal(seen[1].url,'https://api.github.com/repos/o/r/issues?page=2')
+assert.equal(seen[0].headers.Authorization,'Bearer test-only')
+assert.equal(seen[0].redirect,'error')
+replies.push(json({number:12},{},201),json({id:42},{},201))
+await client.createIssue('o','r',{title:'Example'})
+await client.comment('o','r',12,'Thanks')
+assert.equal(seen[2].method,'POST')
+assert.equal(seen[3].url,'https://api.github.com/repos/o/r/issues/12/comments')
+assert.deepEqual(JSON.parse(seen[3].body),{body:'Thanks'})
+replies.push(json({message:'slow down'},{'Retry-After':'60','X-RateLimit-Remaining':'0'},429))
+await assert.rejects(client.repo('o','r'),e=>e instanceof GitHubError && e.status===429 && e.response.retryAfter==='60')
+replies.push(new Response(null,{status:304}))
+assert.equal((await client.request('GET',['repos','o','r'],{etag:'"abc"'})).status,304)
+assert.equal(seen.at(-1).headers['If-None-Match'],'"abc"')
+async function consume(it){for await(const item of it)assert.ok(item)}
+for(const url of ['https://other.invalid/a','https://api.github.com/repos/o/r/pulls']){
+  const start=seen.length
+  replies.push(json([],{Link:'<'+url+'>; rel="next"'}))
+  await assert.rejects(consume(client.pulls('o','r')),/GitHub API URL|Pagination loop/)
+  assert.equal(seen.length,start+1)
+}
+assert.throws(()=>client.repo('..','r'))
+assert.throws(()=>client.repo('o','a\nb'))
+await assert.rejects(consume(client.issues('o','r',{per_page:101})))
+assert.equal(replies.length,0)
+console.log('GitHub REST reads, writes, encoding, pagination, ETag, limits and origin checks passed')
