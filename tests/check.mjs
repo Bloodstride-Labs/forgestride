@@ -110,3 +110,56 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
   assert.equal(rows.length,0)
   console.log('Conditional snapshots, page changes, isolation and eviction passed')
 }
+
+{
+  const pending=[],calls=[]
+  const sdk=await createClient({fetch:async(url,opts)=>{
+    calls.push(opts)
+    return pending.shift()
+  }})
+  const path=['repos','org','a']
+  pending.push(json({}, {'Retry-After':'0'},429),json({ok:true}))
+  assert.deepEqual((await sdk.getWithRetry(path)).data,{ok:true})
+  assert.equal(calls.length,2)
+  for(const write of [()=>sdk.createIssue('org','a',{title:'test'}),()=>sdk.comment('org','a',1,'text')]){
+    const before=calls.length
+    pending.push(json({}, {'Retry-After':'60'},403))
+    await assert.rejects(write(),e=>e.status===403&&e.response.retryAfter==='60')
+    assert.equal(calls.length,before+1)
+  }
+  pending.push(json({}, {'Retry-After':'31'},429),json({}, {},403))
+  await assert.rejects(sdk.getWithRetry(path),e=>e.status===429)
+  await assert.rejects(sdk.getWithRetry(path),e=>e.status===403)
+  await assert.rejects(sdk.getWithRetry(path,{maxAttempts:0}))
+  const hostile=[{contributions:1},{login:'a<b>&',contributions:4}]
+  pending.push(json(hostile,{Link:'<https://api.github.com/repos/org/a/contributors?page=2>; rel="next"'}))
+  const got=[]
+  for await(const row of sdk.contributors('org','a',{anon:1},1))got.push(row)
+  assert.deepEqual(got,hostile)
+  assert.equal(calls.length,7)
+  const controller=new AbortController()
+  controller.abort()
+  await assert.rejects(sdk.getWithRetry(path,{signal:controller.signal}),{name:'AbortError'})
+  assert.equal(calls.length,7)
+  for(const before of [true,false]){
+    let hits=0
+    const c=new AbortController()
+    const client=await createClient({fetch:(_,opts)=>{
+      hits++
+      opts.signal.throwIfAborted()
+      return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(opts.signal.reason),{once:true}))
+    }})
+    if(before)c.abort()
+    const read=client.request('GET',path,{signal:c.signal})
+    if(!before)c.abort()
+    await assert.rejects(read,{name:'AbortError'})
+    assert.equal(hits,1)
+  }
+  const abort=new AbortController()
+  pending.push(json({}, {'Retry-After':'25'},429))
+  const delayed=sdk.getWithRetry(path,{signal:abort.signal})
+  setTimeout(()=>abort.abort(),10)
+  await assert.rejects(delayed,{name:'AbortError'})
+  assert.equal(calls.length,8)
+  console.log('Bounded reads, cancellation and single-attempt writes passed')
+}

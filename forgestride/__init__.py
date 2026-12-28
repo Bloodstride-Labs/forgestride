@@ -1,6 +1,8 @@
 """Forgestride: an independent GitHub REST client for Python."""
 import json
 import threading
+import time
+import math
 import struct
 import re
 from dataclasses import dataclass
@@ -146,6 +148,36 @@ class Client:
 
     def request(self, method: str, path, *, query=None, body=None, etag=None) -> Result:
         return self._send(method, self._url(path, query), body, etag)
+
+    def get_with_retry(self, path, *, query=None, etag=None, max_attempts=3, max_wait_seconds=30):
+        """Retry one GET with a strict cumulative sleep budget. No write operation uses this path."""
+        if (type(max_attempts) is not int or not 1 <= max_attempts <= 5 or
+                type(max_wait_seconds) not in (int, float) or not 0 <= max_wait_seconds <= 300):
+            raise ValueError("Use 1–5 attempts and a wait budget of 0–300 seconds")
+        url = self._url(path, query)
+        budget = max_wait_seconds
+        for attempt in range(1, max_attempts + 1):
+            try:
+                return self._send("GET", url, etag=etag)
+            except GitHubError as error:
+                r = error.response
+                if attempt == max_attempts or r.status not in (403, 429, 502, 503, 504):
+                    raise
+                wait = 2 ** (attempt - 1)
+                if r.retry_after is not None:
+                    if not re.fullmatch(r"[0-9]{1,15}", r.retry_after):
+                        raise
+                    wait = int(r.retry_after)
+                elif r.remaining != "0" and r.status in (403, 429):
+                    raise
+                if r.remaining == "0":
+                    if not r.reset or not re.fullmatch(r"[0-9]{1,15}", r.reset):
+                        raise
+                    wait = max(wait, int(r.reset) - math.floor(time.time()))
+                if wait > budget:
+                    raise
+                budget -= wait
+                time.sleep(wait)
 
     def paginate(self, path, query=None, max_pages: int = 20) -> Iterator[dict]:
         if type(max_pages) is not int or max_pages < 1:

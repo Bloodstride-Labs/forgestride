@@ -143,6 +143,26 @@ Each page is still requested and counts toward the budget. A matching ETag allow
 
 The cache belongs to one client and one credential context. Do not share a client between accounts. Use the clear method when ending a session. Up to 1,000 pages with 100 entries each are retained. A concurrent older refresh cannot overwrite a newer snapshot or undo a clear.
 
+## Retry a conditional read without replaying writes
+
+Use this opt-in method for one GET. Save the first response body alongside its ETag. A 304 has no replacement body. Both clients leave ordinary requests, pagination and writes on their existing single-attempt paths.
+
+~~~js
+const path = ['repos', 'Bloodstride-Labs', 'bloodframe']
+const first = await client.getWithRetry(path, {maxAttempts: 2})
+const next = await client.getWithRetry(path, {etag: first.etag ?? undefined})
+const repo = next.status === 304 ? first.data : next.data
+~~~
+
+~~~python
+path = ["repos", "Bloodstride-Labs", "bloodframe"]
+first = client.get_with_retry(path, max_attempts=2)
+latest = client.get_with_retry(path, etag=first.etag)
+repo = first.data if latest.status == 304 else latest.data
+~~~
+
+Defaults are three total attempts and 30 seconds of cumulative sleep. Use maxWaitSeconds in JS or max_wait_seconds in Python. These limits exclude network time. Each request keeps its normal timeout. For 502, 503 and 504 the delay doubles from one second unless Retry-After provides a number of seconds. Rate-limited 403 and 429 responses require a numeric Retry-After or an exhausted quota with a valid reset timestamp. A required delay beyond the budget, an unsupported date header, a transport failure or an ordinary permission denial propagates the error. An AbortSignal in JS cancels the request or the pending wait.
+
 ## API
 
 | Operation | JavaScript / TypeScript | Python |
