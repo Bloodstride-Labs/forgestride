@@ -179,3 +179,17 @@ class TestClient(unittest.TestCase):
         for run_id in (9, 10):
             with self.assertRaises(TypeError):
                 self.client.workflow_jobs("o", "r", run_id)
+
+    def test_attempt_resume(self):
+        job = dict(id=44,run_id=9,run_attempt=2,name='test',status='completed',conclusion='success')
+        self.queue.extend((200, {}, json.dumps(dict(total_count=len(jobs), jobs=jobs)).encode())
+                          for jobs in ([], [job], [job,job]))
+        first, = self.client.attempt_pages('org','lib',9,through=2,requests=1)
+        cursor = first['next']
+        with self.assertRaises(ValueError):
+            next(self.client.attempt_pages('org','other',9,through=2,resume=cursor))
+        last, = self.client.attempt_pages('org','lib',9,through=2,resume=cursor)
+        self.assertIsNone(last['next'])
+        with self.assertRaises(ValueError):
+            next(self.client.attempt_pages('org','lib',9,through=2,resume=cursor))
+        self.assertTrue(all(x[1]=='GET' for x in self.sent))

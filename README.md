@@ -241,3 +241,7 @@ Use `await client.checkSummary(owner,repo,sha,{maxPages:5})` or `client.check_su
 ## Inspect workflow jobs without starting a run
 
 Call `await client.workflowJobs(owner,repo,runId,{maxPages:3})` or `client.workflow_jobs(owner,repo,run_id,max_pages=3)`. Both return jobs, pages read, the initial total and an incomplete flag. Use filter all to include earlier attempts. The default is latest. A job can have a null conclusion while queued. Check incomplete before acting on a result, especially on a busy repository where jobs may appear during pagination. These calls only read metadata.
+
+## Resume a workflow history scan
+
+Iterate `client.attemptPages(owner,repo,runId,{through:3,requests:2})` with for await in Node, or `client.attempt_pages(owner,repo,run_id,through=3,requests=2)` in Python. Supply a known final attempt number. Save each page’s next cursor after processing it. A null cursor marks completion. Resume with the same run and through bound, passing the cursor as resume. The limit counts page reads per invocation and never triggers workflow execution. Totals that change within a paged attempt fail the scan. Duplicate IDs are checked within one invocation. For a changing source persist processed IDs across restarts and prefer completed runs.

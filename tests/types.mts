@@ -42,3 +42,5 @@ for(const job of checks.runs)console.log(checks.state,job.name)
 
 const history=await github.workflowJobs('org','r',9,{filter:'all',maxPages:2})
 for(const job of history.jobs)console.log(job.name,job.conclusion)
+
+for await(const page of github.attemptPages('org','repo',123,{through:2,requests:1}))console.log(page.next)

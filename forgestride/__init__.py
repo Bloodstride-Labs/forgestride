@@ -390,6 +390,52 @@ class Client:
                 pending.append((name, result.next, visited))
         return dict(tasks=tasks, requests=requests, incomplete=[item[0] for item in pending])
 
+    def attempt_pages(self, owner, repo, run_id, *, through, requests=10, resume=None):
+        def positive(n):
+            return type(n) is int and 0 < n <= 2**53-1
+        if not all(map(positive, (run_id, through, requests))) or requests > 100:
+            raise ValueError("Invalid run, final attempt or request budget")
+        route = ["repos", owner, repo, "actions", "runs", run_id]
+        scope = self._url(route, None).removeprefix("https://api.github.com")
+        attempt, page, expected = 1, 1, None
+        if resume is not None:
+            if (not isinstance(resume, dict) or resume.get("scope") != scope or resume.get("through") != through
+                    or not positive(resume.get("attempt")) or resume["attempt"] > through
+                    or not positive(resume.get("page"))):
+                raise ValueError("Cursor does not belong to this run")
+            attempt, page, expected = resume["attempt"], resume["page"], resume.get("expected")
+        seen = set()
+        for _ in range(requests):
+            res = self.request("GET", route+["attempts", attempt, "jobs"], query={"page":page, "per_page":100})
+            data = res.data
+            if not isinstance(data, dict):
+                raise ValueError("Invalid attempt")
+            total, jobs = data.get("total_count"), data.get("jobs")
+            if (type(total) is not int or not 0 <= total <= 2**53-1 or not isinstance(jobs, list)
+                    or len(jobs)>100 or (expected is not None and total != expected)):
+                raise ValueError("Invalid or changed attempt. Restart this attempt.")
+            items = []
+            for row in jobs:
+                if (not isinstance(row, dict) or not positive(row.get("id"))
+                        or not positive(row.get("run_id")) or not positive(row.get("run_attempt"))
+                        or row["run_id"] != run_id or row["run_attempt"] != attempt
+                        or not isinstance(row.get("name"), str) or not isinstance(row.get("status"), str)
+                        or "conclusion" not in row or not isinstance(row["conclusion"], (str, type(None)))
+                        or row["id"] in seen):
+                    raise ValueError("Invalid or duplicate job")
+                seen.add(row["id"])
+                items.append({k: row[k] for k in ("id","name","status","conclusion")})
+            if ((not res.next and (page-1)*100 + len(items) != total) or (res.next and len(items) != 100)):
+                raise ValueError("Incomplete attempt. Restart this attempt.")
+            cursor = None
+            if res.next or attempt < through:
+                cursor = dict(scope=scope, through=through, attempt=attempt if res.next else attempt+1,
+                              page=page+1 if res.next else 1, expected=total if res.next else None)
+            yield dict(attempt=attempt, page=page, total=total, jobs=items, next=cursor.copy() if cursor else None)
+            if cursor is None:
+                return
+            attempt, page, expected = cursor["attempt"], cursor["page"], cursor["expected"]
+
     def workflow_jobs(self, owner, repo, run_id, *, max_pages=10, filter="latest"):
         """List GitHub Actions job outcomes, explicitly flagging partial snapshots."""
         if (type(run_id) is not int or not 1 <= run_id <= 2**53-1 or type(max_pages) is not int
