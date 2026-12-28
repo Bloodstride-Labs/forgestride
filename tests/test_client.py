@@ -21,6 +21,17 @@ class TestClient(unittest.TestCase):
         self.assertEqual(self.sent[1][0], 'https://api.github.com/repos/o/r/issues?page=2')
         self.assertEqual(self.sent[0][2]['Authorization'], 'Bearer test-only')
 
+    def test_contributors(self):
+        link = {'Link': '<https://api.github.com/repos/o/r/contributors?page=2>; rel="next"'}
+        self.queue.extend([(200, link, b'[{"login":"tester","contributions":5}]'),
+                           (200, {}, b'[{"contributions":1}]')])
+        people = list(self.client.contributors('o', 'r', {'anon': 1}, max_pages=2))
+        self.assertEqual([p.get('login', 'Anonymous') for p in people], ['tester', 'Anonymous'])
+        self.assertTrue(self.sent[0][0].endswith('/contributors?anon=1'))
+        self.queue.extend([(200, {}, b'[]'), (200, link, b'[{"contributions":2}]')])
+        self.assertEqual(list(self.client.contributors('o', 'r')), [])
+        self.assertEqual(len(list(self.client.contributors('o', 'r', max_pages=1))), 1)
+
     def test_writes(self):
         self.queue.extend([(201,{},b'{"number":12}'),(201,{},b'{"id":42}')])
         self.client.create_issue('o','r',{'title':'Example'})

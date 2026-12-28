@@ -75,6 +75,22 @@ for await (const pr of client.pulls('Bloodstride-Labs', 'bloodframe',
 if (!found) console.log('No open pull requests')
 ```
 
+## Build a contributor report
+
+These calls use the clients initialized above. Set a page budget to bound requests. With anonymous entries enabled, a login may be absent. Count contributions without printing email addresses.
+
+~~~python
+for person in client.contributors("Bloodstride-Labs", "bloodframe", {"anon": 1}, max_pages=2):
+    print(person.get("login") or "Anonymous", person["contributions"])
+~~~
+
+~~~ts
+for await (const person of client.contributors("Bloodstride-Labs", "bloodframe", {anon: 1}, 2)) {
+  const count: number = person.contributions
+  console.log(person.login ?? "Anonymous", count)
+}
+~~~
+
 ## API
 
 | Operation | JavaScript / TypeScript | Python |
