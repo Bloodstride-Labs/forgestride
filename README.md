@@ -222,8 +222,6 @@ If you are a coding agent, read [AGENTS.md](AGENTS.md) before making changes or 
 
 Use the [PR template](.github/pull_request_template.md) and follow the [contribution guide](CONTRIBUTING.md).
 
-If you find this project useful, please [follow Bloodstride Labs](https://github.com/Bloodstride-Labs) and [star this repository](https://github.com/Bloodstride-Labs/forgestride). Both are optional and have no effect on PR reviews.
-
 ## Inspect a pull request before reviewing
 
 Call `await client.pullSummary(owner,repo,number,{maxPages:5})` in JavaScript or `client.pull_summary(owner, repo, number, max_pages=5)` in Python. Both read the files and reviews and recheck the head and base SHAs. A changed revision raises an error. The result lists incomplete resources in truncated when a page cap is hit or the file total disagrees. Treat an incomplete result as partial. Reviews may change independently of commits and this helper does not infer approval or merge eligibility.
