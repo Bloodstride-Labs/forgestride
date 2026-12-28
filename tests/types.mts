@@ -33,3 +33,6 @@ for await(const asset of github.releaseAssets('org','r',latestRelease.data.id)){
 const pr=await github.pullSummary('org','r',1)
 for(const file of pr.files)console.log(file.filename)
 for await(const review of github.pullReviews('org','r',1))console.log(review.state)
+
+const board=await github.opportunities(['org/repo'],{requestBudget:2})
+for(const task of board.tasks)console.log(task.repository,task.number)

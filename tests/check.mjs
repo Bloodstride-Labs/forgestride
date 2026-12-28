@@ -189,3 +189,14 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
   await assert.rejects(client.pullSummary('o','r',7),/changed/)
   assert.throws(()=>client.pullReviews('o','r',0))
 }
+
+{
+  const issue={number:5,state:'open',title:'Try',assignees:[]}
+  const pages=[json([issue,issue,{...issue,number:6,pull_request:{}}],
+    {Link:'<https://api.github.com/repos/a/b/issues?page=2>; rel="next"'}),
+    json([{...issue,assignees:[{}]}])]
+  const client=await createClient({fetch:async()=>pages.shift()})
+  assert.deepEqual(await client.opportunities(['a/b','a/c'],{requestBudget:2}),{
+    tasks:[{repository:'a/b',number:5,title:'Try'}],requests:2,incomplete:['a/b']})
+  await assert.rejects(client.opportunities(['a/b','A/B']))
+}

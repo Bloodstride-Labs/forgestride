@@ -138,3 +138,16 @@ def test_pull_summary(self):
         self.assertTrue(all(row[1] == 'GET' for row in self.sent))
         with self.assertRaises(ValueError):
             self.client.pull_files('o', 'r', False)
+
+def test_opportunity_budget(self):
+        issue = dict(number=5, state="open", title="Try", assignees=[])
+        self.queue.extend([
+            (200, {"Link": '<https://api.github.com/repos/a/b/issues?page=2>; rel="next"'},
+             json.dumps([issue, issue, dict(issue, number=6, pull_request={})]).encode()),
+            (200, {}, json.dumps([dict(issue, assignees=[{}])]).encode())])
+        result = self.client.opportunities(["a/b", "a/c"], request_budget=2)
+        self.assertEqual(result["tasks"], [dict(repository="a/b", number=5, title="Try")])
+        self.assertEqual(result["incomplete"], ["a/b"])
+        self.assertIn("/a/c/issues", self.sent[1][0])
+        with self.assertRaises(ValueError):
+            self.client.opportunities(["a/b", "A/B"])
