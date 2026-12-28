@@ -4,6 +4,13 @@ An independent client for the public GitHub REST API with Python, JavaScript and
 
 [Interactive public issue browser](https://bloodstride-labs.vercel.app/forgestride) · [Contributing](CONTRIBUTING.md) · [Blood source](native/lib.blood)
 
+
+**[Open the workbench · Compare GitHub contributors](https://forgestride.vercel.app/workbench/)**
+
+Combine account totals across public repositories and see exactly which repositories your request budget covered. The initial preview uses simulated data. Run explicitly to query GitHub without credentials. Use one public owner/repository per line, up to ten.
+
+For a local preview, run `python -m http.server 8000 --bind 127.0.0.1 --directory web` from this checkout and open [the local workbench](http://127.0.0.1:8000/workbench/). Run `node tests/workbench.mjs` to exercise the sample and error cases.
+
 ## Install from source
 
 This is an early alternative for common Octokit and PyGithub workflows. It has its own API. It does not implement GraphQL, GitHub Enterprise origins, OAuth login flows, automatic retries, file uploads, or the full endpoint surface of those clients.
