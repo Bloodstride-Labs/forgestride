@@ -20,3 +20,6 @@ console.log(limited,report.accounts,report.anonymous)
 
 await github.contributorReport(['org/a'], {conditional:true})
 github.clearContributorCache()
+
+const snapshot = await github.getWithRetry<{name:string}>(['repos','org','a'],{maxAttempts:2,maxWaitSeconds:1})
+console.log(snapshot.data?.name)
