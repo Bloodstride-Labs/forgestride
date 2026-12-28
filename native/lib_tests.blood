@@ -12,3 +12,15 @@ test "GitHub Link fields" {
     assert buf[1] == 44
     assert next_page("<url>; rel=\"last\"",mut buf) == 0
 }
+
+test "account slots combine cross-repository contributions" {
+    let rows: Vec<u64> = [1,2,0,3,2,5,1,1]
+    let invalid: Vec<u64> = [1,1,3,1]
+    let overflow: Vec<u64> = [0,9007199254740991,0,1]
+    let out = Vec.filled<u64>(3,55)
+    assert totals(invalid,mut out) == -1 && out[1] == 55
+    assert totals(overflow,mut out) == -2
+    assert totals(rows,mut out) == 1
+    assert out[0]==3 && out[1]==3 && out[2]==5
+    assert totals([],mut out)==1 && out[1]==0
+}

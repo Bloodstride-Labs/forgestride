@@ -72,3 +72,22 @@ pub fn next_page(link: [u8], mut dst: [u8]) -> i32 {
     }
     0
 }
+
+// The clients map stable account IDs to dense slots. Slot zero is anonymous.
+// All exposed totals must round-trip exactly through both SDKs.
+@export("fs_totals")
+pub fn totals(pairs: [u64], mut out: [u64]) -> i32 {
+    let limit: u64 = 9007199254740991
+    if pairs.len%2 != 0 || pairs.len > 200000 || out.len == 0 || out.len > 100001 { return -1 }
+    for i in 0..pairs.len/2 {
+        if pairs[i*2] >= out.len || pairs[i*2+1] > limit { return -1 }
+    }
+    for i in 0..out.len { out[i] = 0 }
+    for i in 0..pairs.len/2 {
+        let k = pairs[i*2]
+        let value = pairs[i*2+1]
+        if value > limit-out[k] { return -2 }
+        out[k] += value
+    }
+    1
+}

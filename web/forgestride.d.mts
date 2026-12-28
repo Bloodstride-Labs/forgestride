@@ -15,7 +15,15 @@ export type Contributor = {contributions:number} & (
 )
 export interface Release extends Item {tag_name:string; name:string|null}
 export type List<T>=(owner:string,repo:string,query?:Query,maxPages?:number)=>AsyncGenerator<T>
+export interface ContributorReport {
+  accounts: Array<{id:number; contributions:number}>
+  anonymous: number
+  requests: number
+  coverage: Array<{repository:string; pages:number; truncated:boolean}>
+  truncated: boolean
+}
 export interface Client {
+ contributorReport(repositories:readonly string[],options?:{requestBudget?:number;maxPages?:number;signal?:AbortSignal}):Promise<ContributorReport>
  request<T=unknown>(method:'GET'|'POST'|'PATCH'|'PUT'|'DELETE',path:Segment[],options?:Options):Promise<Result<T|null>>
  paginate<T=unknown>(path:Segment[],query?:Query,maxPages?:number):AsyncGenerator<T>
  repo(o:string,r:string):Promise<Result<Repo>>
@@ -28,4 +36,4 @@ export interface Client {
 export class GitHubError extends Error {status:number;response:Result<unknown>}
 export type Source=URL|string|BufferSource|WebAssembly.Module
 export function createClient(options?:{token?:string;source?:Source;fetch?:typeof fetch;timeout?:number;version?:string}):Promise<Client>
-export function createForgestride(source?:Source):Promise<{route(path:Segment[],query?:Query):string; next(link:string):string|null}>
+export function createForgestride(source?:Source):Promise<{route(path:Segment[],query?:Query):string; next(link:string):string|null; aggregate(pairs:BigUint64Array,slots:number):number[]}>

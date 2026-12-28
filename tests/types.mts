@@ -13,3 +13,7 @@ for await(const c of github.contributors('Bloodstride-Labs','bloodframe',{anon:1
   const total:number=c.contributions
   console.log(c.login ?? 'Anonymous',total)
 }
+
+const report=await github.contributorReport(['org/one','org/two'],{requestBudget:2,maxPages:1})
+const limited:boolean=report.truncated
+console.log(limited,report.accounts,report.anonymous)

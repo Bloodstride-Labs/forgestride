@@ -1,0 +1,13 @@
+{
+  "repositories":["org/a","org/b","org/c"],
+  "pages":[
+    {"rows":[{"login":"old","id":42,"contributions":7},{"name":"anonymous","contributions":2}],"next":"https://api.github.com/repos/org/a/contributors?page=2"},
+    {"rows":[{"id":9,"contributions":10}]},
+    {"rows":[{"login":"new","id":42,"contributions":3},{"contributions":1}],"next":"https://api.github.com/repos/org/b/contributors?page=2"}
+  ],
+  "expected":{
+    "accounts":[{"id":9,"contributions":10},{"id":42,"contributions":10}],
+    "anonymous":3,"requests":3,"truncated":true,
+    "coverage":[{"repository":"org/a","pages":2,"truncated":false},{"repository":"org/b","pages":1,"truncated":true},{"repository":"org/c","pages":0,"truncated":true}]
+  }
+}
