@@ -312,6 +312,18 @@ class Client:
     def contributors(self, owner, repo, query=None, max_pages=20):
         return self.paginate(["repos", owner, repo, "contributors"], query, max_pages)
 
+    def release(self, owner, repo, tag=None):
+        if tag is not None and (not isinstance(tag, str) or not tag.strip()):
+            raise ValueError("Expected a release tag")
+        suffix = ["latest"] if tag is None else ["tags", tag]
+        return self.request("GET", ["repos", owner, repo, "releases", *suffix])
+
+    def release_assets(self, owner, repo, release_id, query=None, max_pages=20):
+        if type(release_id) is not int or not 1 <= release_id <= 2**53-1:
+            raise ValueError("Expected a positive release ID")
+        return self.paginate(["repos", owner, repo, "releases", release_id, "assets"],
+                             query, max_pages)
+
     def releases(self, owner, repo, query=None, max_pages=20):
         return self.paginate(["repos", owner, repo, "releases"], query, max_pages)
 

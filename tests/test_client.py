@@ -12,6 +12,20 @@ class TestClient(unittest.TestCase):
             return self.queue.pop(0)
         self.client = Client('test-only', transport=fake)
 
+    def test_release_assets(self):
+        next_link = '<https://api.github.com/repos/o/r/releases/81/assets?page=2>; rel="next"'
+        self.queue.extend([(200, {}, b'{"id":81}'), (200, {}, b'{"id":81}'),
+                           (200, {"Link": next_link}, b'[{"name":"a"}]'), (200, {}, b'[{"name":"b"}]')])
+        release = self.client.release("o", "r")
+        self.client.release("o", "r", "versions/one")
+        self.assertTrue(self.sent[0][0].endswith("/releases/latest"))
+        self.assertTrue(self.sent[1][0].endswith("/releases/tags/versions%2Fone"))
+        items = list(self.client.release_assets("o","r",release.data["id"], max_pages=2))
+        self.assertEqual([a["name"] for a in items], ["a", "b"])
+        with self.assertRaises(ValueError):
+            self.client.release_assets("o","r",True)
+        self.assertEqual([row[1] for row in self.sent], ["GET"] * 4)
+
     def test_pagination(self):
         self.queue.extend([(200, {'Link': '<https://api.github.com/repos/o/r/issues?page=2>; rel="next", <https://api.github.com/last>; rel="last"'},
                             b'[{"number":1},{"number":2,"pull_request":{}}]'),
