@@ -229,3 +229,16 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
   await assert.rejects(client.workflowJobs('o','r',9))
   await assert.rejects(client.workflowJobs('o','r',10))
 }
+
+{
+  const item={id:44,run_id:9,run_attempt:2,name:'test',status:'completed',conclusion:'success'}
+  const data=[{total_count:0,jobs:[]},{total_count:1,jobs:[item]},{total_count:2,jobs:[item,item]}]
+  const api=await createClient({fetch:async()=>json(data.shift())})
+  const page=await api.attemptPages('org','lib',9,{through:2,requests:1}).next()
+  const resume=page.value.next
+  assert.equal(resume.attempt,2)
+  await assert.rejects(api.attemptPages('org','other',9,{through:2,resume}).next())
+  const last=await api.attemptPages('org','lib',9,{through:2,resume}).next()
+  assert.equal(last.value.next,null)
+  await assert.rejects(api.attemptPages('org','lib',9,{through:2,resume}).next())
+}

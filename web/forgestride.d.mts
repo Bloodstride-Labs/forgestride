@@ -46,7 +46,9 @@ export interface WorkflowJobs {
  total:number
  incomplete:boolean
 }
+export interface AttemptCursor {scope:string;through:number;attempt:number;page:number;expected:number|null}
 export interface Client {
+ attemptPages(owner:string,repo:string,runId:number,options:{through:number;requests?:number;resume?:AttemptCursor;signal?:AbortSignal}):AsyncGenerator<{attempt:number;page:number;total:number;jobs:WorkflowJobs['jobs'];next:AttemptCursor|null}>
  workflowJobs(owner:string,repo:string,runId:number,options?:{maxPages?:number;filter?:'all'|'latest';signal?:AbortSignal}):Promise<WorkflowJobs>
  checkSummary(owner:string,repo:string,sha:string,options?:{maxPages?:number;signal?:AbortSignal}):Promise<CheckSummary>
  opportunities(repositories:readonly string[],options?:{label?:string;requestBudget?:number;signal?:AbortSignal}):Promise<OpportunityReport>
