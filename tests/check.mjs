@@ -200,3 +200,17 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
     tasks:[{repository:'a/b',number:5,title:'Try'}],requests:2,incomplete:['a/b']})
   await assert.rejects(client.opportunities(['a/b','A/B']))
 }
+
+{
+  const sha='a'.repeat(40)
+  const row={id:1,name:'unit',head_sha:sha,status:'completed',conclusion:'success'}
+  const cases=[[0,[],'empty'],[1,[row],'success'],[1,[{...row,conclusion:'skipped'}],'attention'],
+    [1,[{...row,status:'queued',conclusion:null}],'pending'],[2,[row,row],'incomplete'],[2,[row],'incomplete']]
+  for(const [total_count,check_runs,expected] of cases){
+    const api=await createClient({fetch:async()=>json({total_count,check_runs})})
+    assert.equal((await api.checkSummary('o','r',sha)).state,expected)
+  }
+  const api=await createClient({fetch:async()=>json({total_count:1,check_runs:[row]})})
+  await assert.rejects(api.checkSummary('o','r','main'))
+  await assert.rejects(api.checkSummary('o','r','b'.repeat(40)))
+}

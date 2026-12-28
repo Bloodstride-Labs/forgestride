@@ -233,3 +233,7 @@ Use pullFiles and pullReviews (Python pull_files and pull_reviews) for individua
 ## Find available contributor tasks
 
 Use `await client.opportunities(['Bloodstride-Labs/timestride','Bloodstride-Labs/spanstride'],{requestBudget:4})` or Python `client.opportunities(['Bloodstride-Labs/timestride','Bloodstride-Labs/spanstride'], request_budget=4)`. The default label is good first issue. Both clients page in round-robin order and return unassigned open issues, the number of requests and incomplete repositories. Pull requests are excluded. Check each issue for discussion and linked work before claiming it. Reads never change assignments.
+
+## Inspect checks for a specific commit
+
+Use `await client.checkSummary(owner,repo,sha,{maxPages:5})` or `client.check_summary(owner, repo, sha, max_pages=5)`. Supply a full 40-character commit SHA. The read-only result includes latest check runs, pages fetched, initial total and a state. Duplicate runs, changing totals and truncated pages produce incomplete. No runs produce empty. Unfinished checks produce pending. A complete set passes only when every result is success. Other conclusions produce attention. This is a snapshot of check runs and does not include branch protection, reviews or legacy commit statuses.

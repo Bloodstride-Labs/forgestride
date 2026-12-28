@@ -124,7 +124,7 @@ class TestClient(unittest.TestCase):
         self.assertEqual(list(self.client.contributors('o','r',{'anon':1},1)), people)
         self.assertEqual(len(self.sent), 2)
 
-def test_pull_summary(self):
+    def test_pull_summary(self):
         metadata = b'{"head":{"sha":"a"},"base":{"sha":"b"},"changed_files":2}'
         for last in (metadata, metadata.replace(b'"a"', b'"c"')):
             self.queue.extend([(200, {}, metadata), (200, {}, b'[{"filename":"src"}]'),
@@ -139,7 +139,7 @@ def test_pull_summary(self):
         with self.assertRaises(ValueError):
             self.client.pull_files('o', 'r', False)
 
-def test_opportunity_budget(self):
+    def test_opportunity_budget(self):
         issue = dict(number=5, state="open", title="Try", assignees=[])
         self.queue.extend([
             (200, {"Link": '<https://api.github.com/repos/a/b/issues?page=2>; rel="next"'},
@@ -151,3 +151,15 @@ def test_opportunity_budget(self):
         self.assertIn("/a/c/issues", self.sent[1][0])
         with self.assertRaises(ValueError):
             self.client.opportunities(["a/b", "A/B"])
+
+    def test_commit_check_reports(self):
+        sha = "a"*40
+        row = dict(id=1, name="unit", head_sha=sha, status="completed", conclusion="success")
+        for count, runs, state in [(0, [], "empty"), (1, [row], "success"),
+                                   (1, [dict(row, conclusion="failure")], "attention"),
+                                   (1, [dict(row, status="queued", conclusion=None)], "pending"),
+                                   (2, [row, row], "incomplete"), (2, [row], "incomplete")]:
+            self.queue.append((200, {}, json.dumps(dict(total_count=count, check_runs=runs)).encode()))
+            self.assertEqual(self.client.check_summary("o", "r", sha)["state"], state)
+        with self.assertRaises(ValueError):
+            self.client.check_summary("o", "r", "main")
