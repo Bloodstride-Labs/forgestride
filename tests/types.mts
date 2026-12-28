@@ -8,3 +8,8 @@ for await (const item of github.issues('Bloodstride-Labs','bloodframe',{per_page
 }
 // @ts-expect-error only declared HTTP verbs are supported
 await github.request('UNKNOWN',['repos'])
+
+for await(const c of github.contributors('Bloodstride-Labs','bloodframe',{anon:1},2)){
+  const total:number=c.contributions
+  console.log(c.login ?? 'Anonymous',total)
+}

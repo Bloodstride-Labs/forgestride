@@ -171,6 +171,9 @@ class Client:
     def pulls(self, owner, repo, query=None, max_pages=20):
         return self.paginate(["repos", owner, repo, "pulls"], query, max_pages)
 
+    def contributors(self, owner, repo, query=None, max_pages=20):
+        return self.paginate(["repos", owner, repo, "contributors"], query, max_pages)
+
     def releases(self, owner, repo, query=None, max_pages=20):
         return self.paginate(["repos", owner, repo, "releases"], query, max_pages)
 

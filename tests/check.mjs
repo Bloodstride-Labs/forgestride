@@ -41,3 +41,14 @@ assert.throws(()=>client.repo('o','a\nb'))
 await assert.rejects(consume(client.issues('o','r',{per_page:101})))
 assert.equal(replies.length,0)
 console.log('GitHub REST reads, writes, encoding, pagination, ETag, limits and origin checks passed')
+
+const roster=[]
+const more={Link:'<https://api.github.com/repos/o/r/contributors?page=2>; rel="next"'}
+replies.push(json([{login:'tester',contributions:5}],more),json([{contributions:1}]))
+for await(const item of client.contributors('o','r',{anon:1},2))roster.push(item.login??'Anonymous')
+assert.deepEqual(roster,['tester','Anonymous'])
+assert.equal(seen.at(-2).url,'https://api.github.com/repos/o/r/contributors?anon=1')
+replies.push(json([]))
+for await(const unused of client.contributors('o','r'))assert.fail('expected empty list')
+replies.push(json([{contributions:2}],more))
+for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributions,2)
