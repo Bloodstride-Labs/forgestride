@@ -40,7 +40,14 @@ export interface CheckSummary {
  total:number
  runs:Array<{id:number;name:string;status:string;conclusion:string|null}>
 }
+export interface WorkflowJobs {
+ jobs:Array<{id:number;name:string;status:string;conclusion:string|null}>
+ pages:number
+ total:number
+ incomplete:boolean
+}
 export interface Client {
+ workflowJobs(owner:string,repo:string,runId:number,options?:{maxPages?:number;filter?:'all'|'latest';signal?:AbortSignal}):Promise<WorkflowJobs>
  checkSummary(owner:string,repo:string,sha:string,options?:{maxPages?:number;signal?:AbortSignal}):Promise<CheckSummary>
  opportunities(repositories:readonly string[],options?:{label?:string;requestBudget?:number;signal?:AbortSignal}):Promise<OpportunityReport>
  pullFiles(o:string,r:string,id:number,query?:Query,maxPages?:number):AsyncGenerator<PullFile>

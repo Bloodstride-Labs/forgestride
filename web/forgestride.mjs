@@ -236,6 +236,34 @@ export async function createClient({token,source,fetch:transport=globalThis.fetc
 
 
     request,getWithRetry,paginate,contributorReport,clearContributorCache,
+
+    async workflowJobs(owner,repo,runId,{maxPages=10,filter='latest',signal}={}){
+      if(!Number.isSafeInteger(runId)||runId<1||!Number.isSafeInteger(maxPages)||
+         maxPages<1||maxPages>100||!['latest','all'].includes(filter))
+        throw RangeError('Invalid run ID, page limit or filter')
+      const jobs=[],seen=new Set()
+      let total,pages=0,more=true,changed=false
+      while(more&&pages<maxPages){
+        const res=await request('GET',path(owner,repo,'actions','runs',runId,'jobs'),
+          {query:{filter,page:++pages,per_page:100},signal})
+        const data=res.data
+        if(!Number.isSafeInteger(data?.total_count)||data.total_count<0||
+           !Array.isArray(data.jobs)||data.jobs.length>100)throw TypeError('Malformed jobs page')
+        total??=data.total_count
+        if(total!==data.total_count)changed=true
+        for(const row of data.jobs){
+          if(!Number.isSafeInteger(row?.id)||row.id<1||row.run_id!==runId||
+             typeof row.name!=='string'||typeof row.status!=='string'||
+             !(row.conclusion===null||typeof row.conclusion==='string'))throw TypeError('Malformed job')
+          if(seen.has(row.id)){changed=true;continue}
+          seen.add(row.id)
+          const {id,name,status,conclusion}=row
+          jobs.push({id,name,status,conclusion})
+        }
+        more=Boolean(res.next)
+      }
+      return {jobs,pages,total,incomplete:more||changed||jobs.length!==total}
+    },
     async checkSummary(owner,repo,sha,{maxPages=10,signal}={}){
       if(typeof sha!=='string'||!/^[a-f0-9]{40}$/i.test(sha)||
         !Number.isInteger(maxPages)||maxPages<1||maxPages>100)

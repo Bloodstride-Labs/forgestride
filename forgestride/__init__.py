@@ -390,6 +390,41 @@ class Client:
                 pending.append((name, result.next, visited))
         return dict(tasks=tasks, requests=requests, incomplete=[item[0] for item in pending])
 
+    def workflow_jobs(self, owner, repo, run_id, *, max_pages=10, filter="latest"):
+        """List GitHub Actions job outcomes, explicitly flagging partial snapshots."""
+        if (type(run_id) is not int or not 1 <= run_id <= 2**53-1 or type(max_pages) is not int
+                or not 1 <= max_pages <= 100 or filter not in ("latest", "all")):
+            raise ValueError("Invalid run ID, page limit or filter")
+        jobs, seen = [], set()
+        total, pages, more, changed = None, 0, True, False
+        while more and pages < max_pages:
+            pages += 1
+            response = self.request("GET", ["repos", owner, repo, "actions", "runs", run_id, "jobs"],
+                                    query={"filter": filter, "page": pages, "per_page": 100})
+            data = response.data
+            if (not isinstance(data, dict) or type(data.get("total_count")) is not int
+                    or not 0 <= data["total_count"] <= 2**53-1 or not isinstance(data.get("jobs"), list)
+                    or len(data["jobs"]) > 100):
+                raise TypeError("Malformed jobs page")
+            if total is None:
+                total = data["total_count"]
+            changed |= total != data["total_count"]
+            for row in data["jobs"]:
+                if (not isinstance(row, dict) or type(row.get("id")) is not int
+                        or not 1 <= row["id"] <= 2**53-1 or type(row.get("run_id")) is not int
+                        or row["run_id"] != run_id or not isinstance(row.get("name"), str)
+                        or not isinstance(row.get("status"), str) or "conclusion" not in row
+                        or not isinstance(row["conclusion"], (str, type(None)))):
+                    raise TypeError("Malformed job")
+                if row["id"] in seen:
+                    changed = True
+                    continue
+                seen.add(row["id"])
+                jobs.append({k: row[k] for k in ("id", "name", "status", "conclusion")})
+            more = bool(response.next)
+        return dict(jobs=jobs, pages=pages, total=total,
+                    incomplete=more or changed or len(jobs) != total)
+
     def check_summary(self, owner, repo, sha, *, max_pages=10):
         """Read the latest check runs for one immutable commit, with explicit partial results."""
         if (not isinstance(sha, str) or not re.fullmatch("[a-fA-F0-9]{40}", sha)

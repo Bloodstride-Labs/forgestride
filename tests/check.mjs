@@ -214,3 +214,18 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
   await assert.rejects(api.checkSummary('o','r','main'))
   await assert.rejects(api.checkSummary('o','r','b'.repeat(40)))
 }
+
+{
+  const fixture=JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./jobs.json',import.meta.url)))
+  const link={Link:'<https://api.github.com/repos/o/r/actions/runs/9/jobs?page=2>; rel="next"'}
+  const pages=[json(fixture[0],link),json(fixture[1]),json(fixture[0],link),
+    json({total_count:0,jobs:[]}),json({jobs:[]}),json(fixture[0])]
+  const client=await createClient({fetch:async()=>pages.shift()})
+  const complete=await client.workflowJobs('o','r',9)
+  assert.equal(complete.incomplete,false)
+  assert.deepEqual(complete.jobs.map(x=>x.id),[41,42])
+  assert.equal((await client.workflowJobs('o','r',9,{maxPages:1})).incomplete,true)
+  assert.deepEqual((await client.workflowJobs('o','r',9)).jobs,[])
+  await assert.rejects(client.workflowJobs('o','r',9))
+  await assert.rejects(client.workflowJobs('o','r',10))
+}

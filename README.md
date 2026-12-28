@@ -237,3 +237,7 @@ Use `await client.opportunities(['Bloodstride-Labs/timestride','Bloodstride-Labs
 ## Inspect checks for a specific commit
 
 Use `await client.checkSummary(owner,repo,sha,{maxPages:5})` or `client.check_summary(owner, repo, sha, max_pages=5)`. Supply a full 40-character commit SHA. The read-only result includes latest check runs, pages fetched, initial total and a state. Duplicate runs, changing totals and truncated pages produce incomplete. No runs produce empty. Unfinished checks produce pending. A complete set passes only when every result is success. Other conclusions produce attention. This is a snapshot of check runs and does not include branch protection, reviews or legacy commit statuses.
+
+## Inspect workflow jobs without starting a run
+
+Call `await client.workflowJobs(owner,repo,runId,{maxPages:3})` or `client.workflow_jobs(owner,repo,run_id,max_pages=3)`. Both return jobs, pages read, the initial total and an incomplete flag. Use filter all to include earlier attempts. The default is latest. A job can have a null conclusion while queued. Check incomplete before acting on a result, especially on a busy repository where jobs may appear during pagination. These calls only read metadata.

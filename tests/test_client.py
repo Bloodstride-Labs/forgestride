@@ -163,3 +163,19 @@ class TestClient(unittest.TestCase):
             self.assertEqual(self.client.check_summary("o", "r", sha)["state"], state)
         with self.assertRaises(ValueError):
             self.client.check_summary("o", "r", "main")
+
+    def test_workflow_jobs(self):
+        from pathlib import Path
+        first, last = json.loads(Path(__file__).with_name("jobs.json").read_text())
+        link = {"Link": '<https://api.github.com/repos/o/r/actions/runs/9/jobs?page=2>; rel="next"'}
+        self.queue.extend((200, headers, json.dumps(data).encode()) for headers, data in [
+            (link, first), ({}, last), (link, first), ({}, {"total_count": 0, "jobs": []}),
+            ({}, {"jobs": []}), ({}, first)])
+        report = self.client.workflow_jobs("o", "r", 9)
+        self.assertEqual([job["id"] for job in report["jobs"]], [41, 42])
+        self.assertFalse(report["incomplete"])
+        self.assertTrue(self.client.workflow_jobs("o", "r", 9, max_pages=1)["incomplete"])
+        self.assertEqual(self.client.workflow_jobs("o", "r", 9)["jobs"], [])
+        for run_id in (9, 10):
+            with self.assertRaises(TypeError):
+                self.client.workflow_jobs("o", "r", run_id)
