@@ -180,3 +180,12 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
   assert.throws(()=>client.release('o','r',' '))
   assert.deepEqual(calls.map(x=>x[0]),Array(4).fill('GET'))
 }
+
+{
+  const info={head:{sha:'a'},base:{sha:'b'},changed_files:1}
+  const pages=[info,[{filename:'a'}],[],info,info,[],[],{...info,head:{sha:'c'}}]
+  const client=await createClient({fetch:async()=>json(pages.shift())})
+  assert.deepEqual((await client.pullSummary('o','r',7)).truncated,[])
+  await assert.rejects(client.pullSummary('o','r',7),/changed/)
+  assert.throws(()=>client.pullReviews('o','r',0))
+}

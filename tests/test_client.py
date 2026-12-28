@@ -123,3 +123,18 @@ class TestClient(unittest.TestCase):
         self.queue.append((200, link, json.dumps(people).encode()))
         self.assertEqual(list(self.client.contributors('o','r',{'anon':1},1)), people)
         self.assertEqual(len(self.sent), 2)
+
+def test_pull_summary(self):
+        metadata = b'{"head":{"sha":"a"},"base":{"sha":"b"},"changed_files":2}'
+        for last in (metadata, metadata.replace(b'"a"', b'"c"')):
+            self.queue.extend([(200, {}, metadata), (200, {}, b'[{"filename":"src"}]'),
+                               (200, {}, b'[]'), (200, {}, last)])
+            if last == metadata:
+                result = self.client.pull_summary('o', 'r', 7)
+                self.assertEqual(result['truncated'], ['files'])
+            else:
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    self.client.pull_summary('o', 'r', 7)
+        self.assertTrue(all(row[1] == 'GET' for row in self.sent))
+        with self.assertRaises(ValueError):
+            self.client.pull_files('o', 'r', False)
