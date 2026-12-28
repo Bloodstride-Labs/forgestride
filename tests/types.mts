@@ -39,3 +39,6 @@ for(const task of board.tasks)console.log(task.repository,task.number)
 
 const checks=await github.checkSummary('org','r','0'.repeat(40))
 for(const job of checks.runs)console.log(checks.state,job.name)
+
+const history=await github.workflowJobs('org','r',9,{filter:'all',maxPages:2})
+for(const job of history.jobs)console.log(job.name,job.conclusion)
