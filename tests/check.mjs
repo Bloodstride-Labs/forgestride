@@ -84,3 +84,29 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
   await assert.rejects(api.contributorReport(['org/a']),/loop/)
   console.log('Cross-repository totals, caps, loops and overflow passed')
 }
+
+{
+  const {readFile}=await import('node:fs/promises')
+  const rows=JSON.parse(await readFile(new URL('./conditional.json',import.meta.url)))
+  const calls=[]
+  async function transport(url,{headers}){
+    const row=rows.shift()
+    assert.equal(headers['If-None-Match'],row.expected)
+    calls.push(url)
+    const meta={}
+    if(row.next)meta.Link='<https://api.github.com/repos/o/r/contributors?page=2>; rel="next"'
+    if(row.tag)meta.ETag=row.tag
+    if(row.skip)meta['Cache-Control']='private, no-store'
+    return row.status===304?new Response(null,{status:304}):json([{contributions:row.count}],meta)
+  }
+  const a=await createClient({token:'fixture-a',fetch:transport})
+  const b=await createClient({token:'fixture-b',fetch:transport})
+  const read=async client=>(await client.contributorReport(['o/r'],{conditional:true})).anonymous
+  for(const total of [3,6,6,3,8])assert.equal(await read(a),total)
+  assert.equal(calls.length,9)
+  for(const total of [1,3,3])assert.equal(await read(b),total)
+  b.clearContributorCache()
+  await assert.rejects(read(b),/304 without/)
+  assert.equal(rows.length,0)
+  console.log('Conditional snapshots, page changes, isolation and eviction passed')
+}

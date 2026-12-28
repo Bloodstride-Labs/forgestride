@@ -17,3 +17,6 @@ for await(const c of github.contributors('Bloodstride-Labs','bloodframe',{anon:1
 const report=await github.contributorReport(['org/one','org/two'],{requestBudget:2,maxPages:1})
 const limited:boolean=report.truncated
 console.log(limited,report.accounts,report.anonymous)
+
+await github.contributorReport(['org/a'], {conditional:true})
+github.clearContributorCache()
