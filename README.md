@@ -163,6 +163,25 @@ repo = first.data if latest.status == 304 else latest.data
 
 Defaults are three total attempts and 30 seconds of cumulative sleep. Use maxWaitSeconds in JS or max_wait_seconds in Python. These limits exclude network time. Each request keeps its normal timeout. For 502, 503 and 504 the delay doubles from one second unless Retry-After provides a number of seconds. Rate-limited 403 and 429 responses require a numeric Retry-After or an exhausted quota with a valid reset timestamp. A required delay beyond the budget, an unsupported date header, a transport failure or an ordinary permission denial propagates the error. An AbortSignal in JS cancels the request or the pending wait.
 
+## Inspect release artifacts without downloading them
+
+Use a current source checkout. Omit the tag for the latest release, or pass an explicit tag to inspect a release candidate. List assets by numeric release ID and cap the number of pages.
+
+~~~js
+const release = await client.release('Bloodstride-Labs', 'maskstride', 'v0.3.0')
+for await (const file of client.releaseAssets('Bloodstride-Labs', 'maskstride', release.data.id, {per_page: 50}, 2)) {
+  console.log(file.name, file.size, file.digest)
+}
+~~~
+
+~~~python
+release = client.release('Bloodstride-Labs', 'maskstride', 'v0.3.0')
+for file in client.release_assets('Bloodstride-Labs', 'maskstride', release.data['id'], {'per_page': 50}, 2):
+    print(file['name'], file['size'], file.get('digest'))
+~~~
+
+These are read-only metadata requests. Some assets have no digest. Verify actual files separately before deployment.
+
 ## API
 
 | Operation | JavaScript / TypeScript | Python |

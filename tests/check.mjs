@@ -163,3 +163,20 @@ for await(const c of client.contributors('o','r',{},1))assert.equal(c.contributi
   assert.equal(calls.length,8)
   console.log('Bounded reads, cancellation and single-attempt writes passed')
 }
+
+{
+  const calls=[]
+  const pages=[json({id:81}),json({id:81}),json([{name:'a'}],
+    {Link:'<https://api.github.com/repos/o/r/releases/81/assets?page=2>; rel="next"'}),json([{name:'b'}])]
+  const client=await createClient({fetch:async (url,opts)=>{calls.push([opts.method,url]);return pages.shift()}})
+  const latest=await client.release('o','r')
+  await client.release('o','r','versions/one')
+  assert.ok(calls[0][1].endsWith('/releases/latest'))
+  assert.ok(calls[1][1].endsWith('/releases/tags/versions%2Fone'))
+  const names=[]
+  for await(const asset of client.releaseAssets('o','r',latest.data.id,{},2))names.push(asset.name)
+  assert.deepEqual(names,['a','b'])
+  assert.throws(()=>client.releaseAssets('o','r',0))
+  assert.throws(()=>client.release('o','r',' '))
+  assert.deepEqual(calls.map(x=>x[0]),Array(4).fill('GET'))
+}

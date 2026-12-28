@@ -23,3 +23,9 @@ github.clearContributorCache()
 
 const snapshot = await github.getWithRetry<{name:string}>(['repos','org','a'],{maxAttempts:2,maxWaitSeconds:1})
 console.log(snapshot.data?.name)
+
+const latestRelease=await github.release('org','r')
+for await(const asset of github.releaseAssets('org','r',latestRelease.data.id)){
+  const name:string=asset.name
+  console.log(name,asset.size,asset.digest)
+}
