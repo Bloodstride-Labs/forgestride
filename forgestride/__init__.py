@@ -312,6 +312,44 @@ class Client:
     def contributors(self, owner, repo, query=None, max_pages=20):
         return self.paginate(["repos", owner, repo, "contributors"], query, max_pages)
 
+    @staticmethod
+    def _pull_path(owner, repo, number):
+        if type(number) is not int or not 1 <= number <= 2**53-1:
+            raise ValueError("Invalid PR number")
+        return ["repos", owner, repo, "pulls", number]
+
+    def pull_files(self, owner, repo, number, query=None, max_pages=20):
+        return self.paginate(self._pull_path(owner, repo, number) + ["files"], query, max_pages)
+
+    def pull_reviews(self, owner, repo, number, query=None, max_pages=20):
+        return self.paginate(self._pull_path(owner, repo, number) + ["reviews"], query, max_pages)
+
+    def pull_summary(self, owner, repo, number, *, max_pages=20):
+        route = self._pull_path(owner, repo, number)
+        if type(max_pages) is not int or not 1 <= max_pages <= 2**53-1:
+            raise ValueError("Invalid page limit")
+        before = self.request("GET", route).data
+        files, reviews, truncated = [], [], []
+        for resource, items in (("files", files), ("reviews", reviews)):
+            for page in range(1, max_pages+1):
+                res = self.request("GET", route + [resource], query={"per_page": 100, "page": page})
+                if not isinstance(res.data, list):
+                    raise TypeError("Expected an array")
+                items.extend(res.data)
+                if not res.next:
+                    break
+                if page == max_pages:
+                    truncated.append(resource)
+        after = self.request("GET", route).data
+        for key in ("head", "base"):
+            sha = before[key]["sha"]
+            if not sha or sha != after[key]["sha"]:
+                raise ValueError("Pull request changed during read")
+        if after.get("changed_files") != len(files) and "files" not in truncated:
+            truncated.append("files")
+        return dict(head=after["head"]["sha"], base=after["base"]["sha"],
+                    files=files, reviews=reviews, truncated=truncated)
+
     def release(self, owner, repo, tag=None):
         if tag is not None and (not isinstance(tag, str) or not tag.strip()):
             raise ValueError("Expected a release tag")

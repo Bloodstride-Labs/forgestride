@@ -29,3 +29,7 @@ for await(const asset of github.releaseAssets('org','r',latestRelease.data.id)){
   const name:string=asset.name
   console.log(name,asset.size,asset.digest)
 }
+
+const pr=await github.pullSummary('org','r',1)
+for(const file of pr.files)console.log(file.filename)
+for await(const review of github.pullReviews('org','r',1))console.log(review.state)
