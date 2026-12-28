@@ -40,6 +40,8 @@ class Result:
     retry_after: str | None
     request_id: str | None
     next: str | None
+    link_present: bool = False
+    no_store: bool = False
 
 
 class GitHubError(Exception):
@@ -71,6 +73,8 @@ class Client:
         if token:
             self._headers["Authorization"] = "Bearer " + token
         self._lock = threading.Lock()
+        self._snapshot = {}
+        self._generation = 0
         self._store = Store()
         binary = files(__package__).joinpath("forgestride.wasm").read_bytes()
         module = Module(self._store.engine, binary)
@@ -134,7 +138,8 @@ class Client:
         link = self._call("fs_next", h["link"]) if ok and h.get("link") else None
         response = Result(status, data, h.get("etag"), h.get("x-ratelimit-remaining"),
                           h.get("x-ratelimit-reset"), h.get("retry-after"),
-                          h.get("x-github-request-id"), link or None)
+                          h.get("x-github-request-id"), link or None, "link" in h,
+                          "no-store" in {s.strip().lower() for s in h.get("cache-control", "").split(",")})
         if not ok:
             raise GitHubError(response)
         return response
@@ -192,7 +197,12 @@ class Client:
             finally:
                 api["blood_free"](store, ptr, size)
 
-    def contributor_report(self, repositories, *, request_budget=20, max_pages=5):
+    def clear_contributor_cache(self):
+        with self._lock:
+            self._generation += 1
+            self._snapshot = {}
+
+    def contributor_report(self, repositories, *, request_budget=20, max_pages=5, conditional=False):
         """Return bounded account totals, anonymous contributions and per-repository coverage."""
         if (not isinstance(repositories, (list, tuple)) or not 1 <= len(repositories) <= 1000
                 or any(type(n) is not int or not 1 <= n <= 1000 for n in (request_budget, max_pages))):
@@ -205,6 +215,14 @@ class Client:
             names.add(repo.lower())
             path = ["repos", *repo.split("/"), "contributors"]
             targets.append((repo, self._url(path, {"anon": 1, "per_page": 100})))
+        if type(conditional) is not bool:
+            raise TypeError("Expected a boolean conditional option")
+        previous, pending = {}, {}
+        if conditional:
+            with self._lock:
+                self._generation += 1
+                ticket = self._generation
+                previous = self._snapshot
         requests = 0
         slots, pairs, coverage = {}, [], []
         for repo, url in targets:
@@ -214,10 +232,20 @@ class Client:
                 if url in seen:
                     raise ValueError("Pagination loop")
                 seen.add(url)
-                response = self._send("GET", url)
+                cached = previous.get(url)
+                response = self._send("GET", url, etag=cached[0] if cached else None)
                 requests += 1
                 pages += 1
-                rows = [] if response.status == 204 else response.data
+                next_url, etag = response.next, response.etag
+                if response.status == 304:
+                    if cached is None:
+                        raise ValueError("304 without cached contributor page")
+                    rows = cached[1]
+                    etag = etag or cached[0]
+                    if not response.link_present:
+                        next_url = cached[2]
+                else:
+                    rows = [] if response.status == 204 else response.data
                 if not isinstance(rows, list) or len(rows) > 100:
                     raise ValueError("Invalid contributor page")
                 for item in rows:
@@ -234,11 +262,18 @@ class Client:
                     elif item.get("login") is not None:
                         raise ValueError("Missing account ID")
                     pairs.extend((slot, count))
-                url = response.next
+                if conditional and etag and not response.no_store and len(etag) <= 1024:
+                    safe = [{"id": item.get("id"), "contributions": item["contributions"]} for item in rows]
+                    pending[url] = (etag, safe, next_url)
+                url = next_url
             coverage.append({"repository": repo, "pages": pages, "truncated": bool(url)})
         totals = self._totals(pairs, len(slots) + 1)
         accounts = [{"id": key, "contributions": totals[slot]} for key, slot in slots.items()]
         accounts.sort(key=lambda row: (-row["contributions"], row["id"]))
+        if conditional:
+            with self._lock:
+                if ticket == self._generation:
+                    self._snapshot = pending
         return {"accounts": accounts, "anonymous": totals[0], "requests": requests,
                 "coverage": coverage, "truncated": any(row["truncated"] for row in coverage)}
 

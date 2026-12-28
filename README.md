@@ -115,6 +115,27 @@ Accounts are grouped by stable numeric ID, even after a login change. Results so
 
 HTTP errors, malformed records, repeated IDs within a repository, pagination loops and unsafe integer totals raise an error. No automatic retries occur. The Blood fs_totals export consumes pairs of dense slot and count as uint64 values. Slot zero is anonymous. Use a separate output array and discard it on failure.
 
+## Refresh a dashboard with conditional requests
+
+Enable conditional reads on the same client for both the initial report and later refreshes. The default is off.
+
+~~~js
+const refresh = () => client.contributorReport(['org/a', 'org/b'], {conditional: true})
+const initial = await refresh()
+const updated = await refresh()
+client.clearContributorCache()
+~~~
+
+~~~python
+initial = client.contributor_report(["org/a", "org/b"], conditional=True)
+updated = client.contributor_report(["org/a", "org/b"], conditional=True)
+client.clear_contributor_cache()
+~~~
+
+Each page is still requested and counts toward the budget. A matching ETag allows a 304 response to reuse the validated numeric records and pagination link. Pages without validators or marked no-store are skipped by the cache. The latest successful refresh replaces the in-memory snapshot, so a smaller report drops unused pages. A failed request raises an exception and never silently serves an older report.
+
+The cache belongs to one client and one credential context. Do not share a client between accounts. Use the clear method when ending a session. Up to 1,000 pages with 100 entries each are retained. A concurrent older refresh cannot overwrite a newer snapshot or undo a clear.
+
 ## API
 
 | Operation | JavaScript / TypeScript | Python |

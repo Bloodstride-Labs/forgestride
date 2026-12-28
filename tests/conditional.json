@@ -1,0 +1,15 @@
+[
+  {"status":200,"tag":"one","next":true,"count":2},
+  {"status":200,"tag":"two","count":1},
+  {"status":304,"expected":"one"},
+  {"status":200,"expected":"two","tag":"changed","count":4},
+  {"status":304,"expected":"one"},
+  {"status":304,"expected":"changed"},
+  {"status":200,"expected":"one","tag":"short","count":3},
+  {"status":200,"expected":"short","tag":"long","next":true,"count":3},
+  {"status":200,"tag":"new","count":5},
+  {"status":200,"tag":"private","count":1,"skip":true},
+  {"status":200,"tag":"last","count":3},
+  {"status":304,"expected":"last","count":3},
+  {"status":304}
+]
