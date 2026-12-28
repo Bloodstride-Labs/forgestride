@@ -151,3 +151,15 @@ def test_opportunity_budget(self):
         self.assertIn("/a/c/issues", self.sent[1][0])
         with self.assertRaises(ValueError):
             self.client.opportunities(["a/b", "A/B"])
+
+def test_commit_check_reports(self):
+        sha = "a"*40
+        row = dict(id=1, name="unit", head_sha=sha, status="completed", conclusion="success")
+        for count, runs, state in [(0, [], "empty"), (1, [row], "success"),
+                                   (1, [dict(row, conclusion="failure")], "attention"),
+                                   (1, [dict(row, status="queued", conclusion=None)], "pending"),
+                                   (2, [row, row], "incomplete"), (2, [row], "incomplete")]:
+            self.queue.append((200, {}, json.dumps(dict(total_count=count, check_runs=runs)).encode()))
+            self.assertEqual(self.client.check_summary("o", "r", sha)["state"], state)
+        with self.assertRaises(ValueError):
+            self.client.check_summary("o", "r", "main")

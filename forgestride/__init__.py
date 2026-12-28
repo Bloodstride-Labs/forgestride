@@ -390,6 +390,48 @@ class Client:
                 pending.append((name, result.next, visited))
         return dict(tasks=tasks, requests=requests, incomplete=[item[0] for item in pending])
 
+    def check_summary(self, owner, repo, sha, *, max_pages=10):
+        """Read the latest check runs for one immutable commit, with explicit partial results."""
+        if (not isinstance(sha, str) or not re.fullmatch("[a-fA-F0-9]{40}", sha)
+                or type(max_pages) is not int or not 1 <= max_pages <= 100):
+            raise ValueError("Expected a full commit SHA and a page limit of 1–100")
+        runs, seen = [], set()
+        total, pages, more, changed = None, 0, True, False
+        while more and pages < max_pages:
+            pages += 1
+            page = self.request("GET", ["repos", owner, repo, "commits", sha, "check-runs"],
+                                query={"filter": "latest", "page": pages, "per_page": 100})
+            data = page.data
+            if (not isinstance(data, dict) or type(data.get("total_count")) is not int
+                    or not 0 <= data["total_count"] <= 2**53-1 or not isinstance(data.get("check_runs"), list)):
+                raise TypeError("Invalid check run response")
+            if total is None:
+                total = data["total_count"]
+            changed |= total != data["total_count"]
+            for item in data["check_runs"]:
+                if (not isinstance(item, dict) or type(item.get("id")) is not int or not 1 <= item["id"] <= 2**53-1
+                        or item.get("head_sha") != sha.lower() or not isinstance(item.get("name"), str)
+                        or not isinstance(item.get("status"), str) or "conclusion" not in item
+                        or not isinstance(item["conclusion"], (str, type(None)))):
+                    raise TypeError("Malformed check run or wrong commit")
+                if item["id"] in seen:
+                    changed = True
+                    continue
+                seen.add(item["id"])
+                runs.append({k: item[k] for k in ("id", "name", "status", "conclusion")})
+            more = bool(page.next)
+        if changed or more or len(runs) != total:
+            state = "incomplete"
+        elif not runs:
+            state = "empty"
+        elif any(r["status"] != "completed" for r in runs):
+            state = "pending"
+        elif all(r["conclusion"] == "success" for r in runs):
+            state = "success"
+        else:
+            state = "attention"
+        return dict(sha=sha.lower(), state=state, pages=pages, total=total, runs=runs)
+
     def release(self, owner, repo, tag=None):
         if tag is not None and (not isinstance(tag, str) or not tag.strip()):
             raise ValueError("Expected a release tag")

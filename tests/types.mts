@@ -36,3 +36,6 @@ for await(const review of github.pullReviews('org','r',1))console.log(review.sta
 
 const board=await github.opportunities(['org/repo'],{requestBudget:2})
 for(const task of board.tasks)console.log(task.repository,task.number)
+
+const checks=await github.checkSummary('org','r','0'.repeat(40))
+for(const job of checks.runs)console.log(checks.state,job.name)
