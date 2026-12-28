@@ -350,6 +350,46 @@ class Client:
         return dict(head=after["head"]["sha"], base=after["base"]["sha"],
                     files=files, reviews=reviews, truncated=truncated)
 
+    def opportunities(self, repositories, *, label="good first issue", request_budget=20):
+        """Page fairly across repositories and identify sources needing more requests."""
+        from collections import deque
+        if (not isinstance(repositories, (list, tuple)) or not 1 <= len(repositories) <= 1000
+                or type(request_budget) is not int or not 1 <= request_budget <= 1000
+                or not isinstance(label, str) or not label.strip() or "," in label):
+            raise ValueError("Invalid repository list, label or budget")
+        pending, seen = deque(), set()
+        for name in repositories:
+            if (not isinstance(name, str) or len(name) > 256 or name.lower() in seen
+                    or not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", name)):
+                raise ValueError("Expected distinct owner/repo names")
+            seen.add(name.lower())
+            url = self._url(["repos", *name.split("/"), "issues"],
+                            {"state": "open", "labels": label, "per_page": 100})
+            pending.append((name, url, set()))
+        tasks, ids, requests = [], set(), 0
+        while pending and requests < request_budget:
+            name, url, visited = pending.popleft()
+            if url in visited:
+                raise ValueError("Pagination loop")
+            visited.add(url)
+            result = self._send("GET", url)
+            requests += 1
+            if not isinstance(result.data, list):
+                raise TypeError("Expected issue list")
+            for item in result.data:
+                if "pull_request" in item or item.get("state") != "open" or item.get("assignees") != []:
+                    continue
+                number = item.get("number")
+                if (type(number) is not int or not 1 <= number <= 2**53-1
+                        or not isinstance(item.get("title"), str)):
+                    raise TypeError("Malformed issue")
+                if (name, number) not in ids:
+                    tasks.append(dict(repository=name, number=number, title=item["title"]))
+                    ids.add((name, number))
+            if result.next:
+                pending.append((name, result.next, visited))
+        return dict(tasks=tasks, requests=requests, incomplete=[item[0] for item in pending])
+
     def release(self, owner, repo, tag=None):
         if tag is not None and (not isinstance(tag, str) or not tag.strip()):
             raise ValueError("Expected a release tag")

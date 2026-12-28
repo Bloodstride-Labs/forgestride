@@ -229,3 +229,7 @@ Everyone who uses AI to write or edit any part of the code, PR title or PR descr
 Call `await client.pullSummary(owner,repo,number,{maxPages:5})` in JavaScript or `client.pull_summary(owner, repo, number, max_pages=5)` in Python. Both read the files and reviews and recheck the head and base SHAs. A changed revision raises an error. The result lists incomplete resources in truncated when a page cap is hit or the file total disagrees. Treat an incomplete result as partial. Reviews may change independently of commits and this helper does not infer approval or merge eligibility.
 
 Use pullFiles and pullReviews (Python pull_files and pull_reviews) for individual paginated reads. These helpers perform GET requests only.
+
+## Find available contributor tasks
+
+Use `await client.opportunities(['Bloodstride-Labs/timestride','Bloodstride-Labs/spanstride'],{requestBudget:4})` or Python `client.opportunities(['Bloodstride-Labs/timestride','Bloodstride-Labs/spanstride'], request_budget=4)`. The default label is good first issue. Both clients page in round-robin order and return unassigned open issues, the number of requests and incomplete repositories. Pull requests are excluded. Check each issue for discussion and linked work before claiming it. Reads never change assignments.
