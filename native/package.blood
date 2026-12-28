@@ -1,5 +1,5 @@
 Package {
     name: "forgestride"
     version: "0.1.0"
-    ffi: Ffi { symbols: ["fs_route", "fs_next"] }
+    ffi: Ffi { symbols: ["fs_route", "fs_next", "fs_totals"] }
 }

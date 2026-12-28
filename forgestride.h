@@ -24,6 +24,7 @@ extern "C" {
 
 extern int32_t fs_next(const uint8_t *link_ptr, size_t link_len, uint8_t *dst_ptr, size_t dst_len);
 extern int32_t fs_route(const uint8_t *src_ptr, size_t src_len, uint32_t segments, uint8_t *dst_ptr, size_t dst_len);
+extern int32_t fs_totals(const uint64_t *pairs_ptr, size_t pairs_len, uint64_t *out_ptr, size_t out_len);
 
 /* Embedding runtime: a foreign thread registers its exit hook (its arena is adopted
    by its first allocation), and every refused call leaves a zero sentinel plus this

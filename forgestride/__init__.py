@@ -1,6 +1,8 @@
 """Forgestride: an independent GitHub REST client for Python."""
 import json
 import threading
+import struct
+import re
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any, Iterator
@@ -170,6 +172,75 @@ class Client:
 
     def pulls(self, owner, repo, query=None, max_pages=20):
         return self.paginate(["repos", owner, repo, "pulls"], query, max_pages)
+
+    def _totals(self, pairs, slots):
+        raw = struct.pack(f"<{len(pairs)}Q", *pairs)
+        size = len(raw) + 8 * slots
+        with self._lock:
+            api, store = self._api, self._store
+            ptr = api["blood_alloc"](store, size, 16)
+            if not ptr:
+                raise MemoryError("Cannot allocate contribution buffer")
+            try:
+                memory = api["memory"]
+                if raw:
+                    memory.write(store, raw, ptr)
+                out = ptr + len(raw)
+                if api["fs_totals"](store, ptr, len(pairs), out, slots) != 1:
+                    raise ValueError("Invalid or overflowing contribution total")
+                return struct.unpack(f"<{slots}Q", memory.read(store, out, out + slots * 8))
+            finally:
+                api["blood_free"](store, ptr, size)
+
+    def contributor_report(self, repositories, *, request_budget=20, max_pages=5):
+        """Return bounded account totals, anonymous contributions and per-repository coverage."""
+        if (not isinstance(repositories, (list, tuple)) or not 1 <= len(repositories) <= 1000
+                or any(type(n) is not int or not 1 <= n <= 1000 for n in (request_budget, max_pages))):
+            raise ValueError("Use 1–1000 repositories, requests and pages")
+        names, targets = set(), []
+        for repo in repositories:
+            if (not isinstance(repo, str) or len(repo) > 256 or repo.lower() in names
+                    or not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", repo)):
+                raise ValueError("Expected distinct owner/repo names")
+            names.add(repo.lower())
+            path = ["repos", *repo.split("/"), "contributors"]
+            targets.append((repo, self._url(path, {"anon": 1, "per_page": 100})))
+        requests = 0
+        slots, pairs, coverage = {}, [], []
+        for repo, url in targets:
+            pages = 0
+            seen, ids = set(), set()
+            while url and requests < request_budget and pages < max_pages:
+                if url in seen:
+                    raise ValueError("Pagination loop")
+                seen.add(url)
+                response = self._send("GET", url)
+                requests += 1
+                pages += 1
+                rows = [] if response.status == 204 else response.data
+                if not isinstance(rows, list) or len(rows) > 100:
+                    raise ValueError("Invalid contributor page")
+                for item in rows:
+                    count = item.get("contributions") if isinstance(item, dict) else None
+                    if type(count) is not int or not 0 <= count <= 2**53 - 1:
+                        raise ValueError("Invalid contribution count")
+                    account = item.get("id")
+                    slot = 0
+                    if account is not None:
+                        if type(account) is not int or not 1 <= account <= 2**53 - 1 or account in ids:
+                            raise ValueError("Invalid or repeated account ID")
+                        ids.add(account)
+                        slot = slots.setdefault(account, len(slots) + 1)
+                    elif item.get("login") is not None:
+                        raise ValueError("Missing account ID")
+                    pairs.extend((slot, count))
+                url = response.next
+            coverage.append({"repository": repo, "pages": pages, "truncated": bool(url)})
+        totals = self._totals(pairs, len(slots) + 1)
+        accounts = [{"id": key, "contributions": totals[slot]} for key, slot in slots.items()]
+        accounts.sort(key=lambda row: (-row["contributions"], row["id"]))
+        return {"accounts": accounts, "anonymous": totals[0], "requests": requests,
+                "coverage": coverage, "truncated": any(row["truncated"] for row in coverage)}
 
     def contributors(self, owner, repo, query=None, max_pages=20):
         return self.paginate(["repos", owner, repo, "contributors"], query, max_pages)

@@ -91,6 +91,30 @@ for await (const person of client.contributors("Bloodstride-Labs", "bloodframe",
 }
 ~~~
 
+## Compare contributors across repositories
+
+From a current checkout, use a global request budget and a per-repository page cap. Repositories are read in input order. Both limits default to 20 requests and 5 pages per repository respectively. Supply 1–1,000 distinct owner/repo names and positive limits up to 1,000. The method requests up to 100 entries per page.
+
+~~~js
+const report = await client.contributorReport(
+  ['Bloodstride-Labs/mathstride', 'Bloodstride-Labs/bloodframe'],
+  {requestBudget: 6, maxPages: 4}
+)
+console.log(report.accounts, report.anonymous, report.coverage)
+~~~
+
+~~~python
+report = client.contributor_report(
+    ["Bloodstride-Labs/mathstride", "Bloodstride-Labs/bloodframe"],
+    request_budget=6, max_pages=4,
+)
+print(report["accounts"], report["anonymous"], report["coverage"])
+~~~
+
+Accounts are grouped by stable numeric ID, even after a login change. Results sort by decreasing contributions and then increasing ID. Anonymous contributions are a separate total, with no names or email addresses. Coverage reports pages per repository and a truncated flag. A skipped repository has zero pages and is truncated. Check the top-level truncated flag before comparing totals. This describes the pages returned by GitHub, not a point-in-time snapshot.
+
+HTTP errors, malformed records, repeated IDs within a repository, pagination loops and unsafe integer totals raise an error. No automatic retries occur. The Blood fs_totals export consumes pairs of dense slot and count as uint64 values. Slot zero is anonymous. Use a separate output array and discard it on failure.
+
 ## API
 
 | Operation | JavaScript / TypeScript | Python |
