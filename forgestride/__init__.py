@@ -399,12 +399,21 @@ class Client:
         scope = self._url(route, None).removeprefix("https://api.github.com")
         attempt, page, expected = 1, 1, None
         if resume is not None:
-            if (not isinstance(resume, dict) or resume.get("scope") != scope or resume.get("through") != through
+            if (not isinstance(resume, dict) or resume.get("scope") != scope or not positive(resume.get("through")) or resume.get("through") != through
                     or not positive(resume.get("attempt")) or resume["attempt"] > through
                     or not positive(resume.get("page"))):
                 raise ValueError("Cursor does not belong to this run")
             attempt, page, expected = resume["attempt"], resume["page"], resume.get("expected")
-        seen = set()
+        if ((page == 1 and expected is not None)
+                or (page > 1 and (not positive(expected) or (page-1)*100 >= expected))):
+            raise ValueError("Invalid checkpoint total")
+        tracked = page == 1 or "jobIds" in resume
+        prior = resume.get("jobIds", []) if resume else []
+        if resume and "jobIds" in resume and (
+                not isinstance(prior, list) or len(prior) != (page-1)*100 or len(prior) > 100000
+                or not all(map(positive, prior)) or len(set(prior)) != len(prior)):
+            raise ValueError("Invalid checkpoint jobs")
+        seen = set(prior)
         for _ in range(requests):
             res = self.request("GET", route+["attempts", attempt, "jobs"], query={"page":page, "per_page":100})
             data = res.data
@@ -425,13 +434,20 @@ class Client:
                     raise ValueError("Invalid or duplicate job")
                 seen.add(row["id"])
                 items.append({k: row[k] for k in ("id","name","status","conclusion")})
-            if ((not res.next and (page-1)*100 + len(items) != total) or (res.next and len(items) != 100)):
+            if ((not res.next and (page-1)*100 + len(items) != total) or (res.next and (len(items) != 100 or page*100 >= total))):
                 raise ValueError("Incomplete attempt. Restart this attempt.")
             cursor = None
             if res.next or attempt < through:
                 cursor = dict(scope=scope, through=through, attempt=attempt if res.next else attempt+1,
                               page=page+1 if res.next else 1, expected=total if res.next else None)
+            if res.next and tracked:
+                if len(seen) > 100000:
+                    raise ValueError("Attempt exceeds checkpoint capacity")
+                cursor["jobIds"] = sorted(seen)
             yield dict(attempt=attempt, page=page, total=total, jobs=items, next=cursor.copy() if cursor else None)
+            if not res.next:
+                seen.clear()
+                tracked = True
             if cursor is None:
                 return
             attempt, page, expected = cursor["attempt"], cursor["page"], cursor["expected"]
