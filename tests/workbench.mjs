@@ -15,3 +15,6 @@ await assert.rejects(check({repos:'org/a\norg/A'}))
 await assert.rejects(check({repos:''}))
 
 console.log('Forgestride workbench checks passed')
+
+// Keep the README example executable from a fresh checkout.
+await import('../examples/first-run.mjs')

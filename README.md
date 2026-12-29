@@ -4,6 +4,9 @@ An independent client for the public GitHub REST API with Python, JavaScript and
 
 [Interactive public issue browser](https://bloodstride-labs.vercel.app/forgestride) · [Contributing](CONTRIBUTING.md) · [Blood source](native/lib.blood)
 
+**Try it offline** · [List unclaimed issues offline](examples/first-run.mjs) · [Find an open starter task](https://github.com/Bloodstride-Labs/forgestride/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+-linked%3Apr+label%3A%22good+first+issue%22)
+
+A simulated GitHub response includes a pull request and an assigned issue. Only the free task survives. From this checkout with Node.js 22+, run `node examples/first-run.mjs`. Expect `Available issue 17`.
 
 **[Open the workbench · Compare GitHub contributors](https://forgestride.vercel.app/workbench/)**
 
