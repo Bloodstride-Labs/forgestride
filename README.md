@@ -240,3 +240,11 @@ Call `await client.workflowJobs(owner,repo,runId,{maxPages:3})` or `client.workf
 ## Resume a workflow history scan
 
 Iterate `client.attemptPages(owner,repo,runId,{through:3,requests:2})` with for await in Node, or `client.attempt_pages(owner,repo,run_id,through=3,requests=2)` in Python. Supply a known final attempt number. Save each page’s next cursor after processing it. A null cursor marks completion. Resume with the same run and through bound, passing the cursor as resume. The limit counts page reads per invocation and never triggers workflow execution. Totals that change within a paged attempt fail the scan. Duplicate IDs are checked within one invocation. For a changing source persist processed IDs across restarts and prefer completed runs.
+
+## Hand a workflow attempt from Python to Node
+
+Store the last successfully processed page’s <code>next</code> object as JSON. Pass that object as resume to the other client with the same owner, repo, run ID and final attempt. A null next means complete. Page numbers start at one.
+
+New mid-attempt cursors include jobIds, allowing both clients to reject a repeated job across a restart. A changed total also requires restarting that attempt. IDs reset between attempts. A checkpoint can hold up to 100,000 IDs. Legacy cursors without IDs are accepted but cannot detect duplicates from before the handoff. Treat cursor data as local application state and persist it only after processing the page.
+
+Run <code>python -m unittest discover -s tests</code> with Node 22+ to exercise the 103-job fixture in both directions without a token or network access.
